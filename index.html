@@ -16,7 +16,7 @@
 
     body {
       font-family: 'IBM Plex Mono', monospace;
-      background: #7000ff;
+      background: #711ddf;
       color: #fff;
       min-height: 100vh;
       padding: 4rem 2rem;
@@ -43,6 +43,52 @@
       opacity: 0.6;
       margin-bottom: 1.25rem;
       margin-top: 2.5rem;
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 1.5rem;
+      border-bottom: 1px solid rgba(255,255,255,0.25);
+      margin-bottom: 2rem;
+      padding-bottom: 1rem;
+    }
+
+    .tab-btn {
+      font-family: inherit;
+      font-size: 0.75rem;
+      letter-spacing: 0.3em;
+      text-transform: lowercase;
+      background: none;
+      border: none;
+      color: #fff;
+      opacity: 0.5;
+      cursor: pointer;
+      padding: 0.25rem 0;
+    }
+
+    .tab-btn:hover {
+      opacity: 0.8;
+    }
+
+    .tab-btn.active {
+      opacity: 1;
+      border-bottom: 2px solid #fff;
+    }
+
+    .tab-panel {
+      display: none;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    .placeholder {
+      font-size: 0.9rem;
+      opacity: 0.5;
+      text-transform: lowercase;
+      padding: 1rem 0;
     }
 
     .shows {
@@ -103,42 +149,41 @@
 
     <h1>PARAMEDICS</h1>
 
-    <h2>upcoming shows</h2>
-    <ul class="shows">
-      <li>
-        <div class="show-name">fri jun 26 &mdash; driftwood char bar</div>
-        <div class="show-detail">4415 nicollet ave, minneapolis, mn 55419 &mdash; 9pm &mdash; $10</div>
-      </li>
-      <li>
-        <div class="show-name">sat jun 27 &mdash; private event</div>
-        <div class="show-detail">contact us for private event inquiries</div>
-      </li>
-      <li>
-        <div class="show-name">fri jul 10 &mdash; midway saloon</div>
-        <div class="show-detail">1567 university ave w, st paul, mn 55104 &mdash; 7pm</div>
-      </li>
-      <li>
-        <div class="show-name">sat jul 11 &mdash; dockstock</div>
-        <div class="show-detail">contact us for more information</div>
-      </li>
-      <li>
-        <div class="show-name">fri aug 28 &mdash; driftwood char bar</div>
-        <div class="show-detail">4415 nicollet ave, minneapolis, mn 55419 &mdash; 9pm &mdash; $10</div>
-      </li>
-      <li>
-        <div class="show-name">fri sep 25 &mdash; driftwood char bar</div>
-        <div class="show-detail">4415 nicollet ave, minneapolis, mn 55419 &mdash; 9pm &mdash; $10</div>
-      </li>
-    </ul>
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="shows">upcoming shows</button>
+      <button class="tab-btn" data-tab="about">about</button>
+      <button class="tab-btn" data-tab="gallery">gallery</button>
+      <button class="tab-btn" data-tab="contact">contact</button>
+    </nav>
 
-    <h2>contact</h2>
-    <ul class="contact">
-      <li>email &mdash; <a href="mailto:paramedicsmn@gmail.com">paramedicsmn@gmail.com</a></li>
-      <li>instagram &mdash; <a href="https://instagram.com/paramedicsmn" target="_blank" rel="noopener">@paramedicsmn</a></li>
-    </ul>
+    <section class="tab-panel active" id="tab-shows"></section>
+    <section class="tab-panel" id="tab-about"></section>
+    <section class="tab-panel" id="tab-gallery"></section>
+    <section class="tab-panel" id="tab-contact"></section>
 
     <footer>&copy; 2026 paramedics</footer>
 
   </div>
+
+  <script>
+    const tabs = ['shows', 'about', 'gallery', 'contact'];
+
+    tabs.forEach(tab => {
+      fetch('tabs/' + tab + '.html')
+        .then(res => res.text())
+        .then(html => {
+          document.getElementById('tab-' + tab).innerHTML = html;
+        });
+    });
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+  </script>
 </body>
 </html>
