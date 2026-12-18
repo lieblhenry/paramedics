@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>code red — paramedics</title>
+  <link rel="icon" type="image/png" href="pulse.png" />
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap');
+
+    :root {
+      --bg: #fff;
+      --ink: #111;
+      --yellow: #ffcc00;
+      --line: rgba(0,0,0,0.15);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'IBM Plex Mono', monospace;
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    .wrap {
+      max-width: 700px;
+      margin: 0 auto;
+    }
+
+    .back {
+      font-size: 0.75rem;
+      letter-spacing: 0.3em;
+      color: var(--ink);
+      text-decoration: underline;
+      text-decoration-color: var(--yellow);
+      text-decoration-thickness: 3px;
+      text-underline-offset: 3px;
+    }
+
+    pre {
+      font-family: inherit;
+      font-size: 16px;
+      line-height: 1.15;
+      user-select: none;
+    }
+
+    #hud {
+      margin: 1.5rem 0 1rem;
+      text-align: center;
+    }
+
+    .stage {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: flex-end;
+      gap: 1rem 2.5rem;
+    }
+
+    #board {
+      cursor: pointer;
+    }
+
+    #board .n { background: var(--yellow); }
+    #board .g { opacity: 0.25; }
+    #board .k { opacity: 0.6; }
+    #board .on { background: var(--line); }
+    #board .hit { background: var(--ink); color: var(--yellow); }
+
+    .pads {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.5rem;
+      max-width: 320px;
+      margin: 1.25rem auto 0;
+    }
+
+    .pads button {
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 700;
+      padding: 1rem 0;
+      border: 3px solid var(--ink);
+      background: var(--bg);
+      color: var(--ink);
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .pads button.on {
+      background: var(--yellow);
+    }
+
+    .hint {
+      margin-top: 1.25rem;
+      font-size: 0.7rem;
+      opacity: 0.5;
+      text-align: center;
+    }
+
+    @media (max-width: 520px) {
+      pre { font-size: 13px; }
+      .stage { flex-direction: column; align-items: center; }
+      #band { order: -1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="back" href="index.html">&larr; paramedics</a>
+
+    <pre id="hud"></pre>
+
+    <div class="stage">
+      <pre id="board" aria-label="game board"></pre>
+      <pre id="band" aria-hidden="true"></pre>
+    </div>
+
+    <div class="pads">
+      <button data-lane="0">d</button>
+      <button data-lane="1">f</button>
+      <button data-lane="2">j</button>
+      <button data-lane="3">k</button>
+    </div>
+
+    <p class="hint">d f j k to play &middot; space to start &middot; sound on</p>
+  </div>
+
+  <script>
+    const KEYS = ['d', 'f', 'j', 'k'];
+    const BPM = 132, BEAT = 60 / BPM, BARS = 28, COUNT_IN = 4;
+    const ROWS = 16, LANE = 5, WIDTH = 1 + KEYS.length * (LANE + 1);
+    const SPEED = ROWS / (BEAT * 4);
+    const PERFECT = 0.05, GOOD = 0.11;
+    const ROOTS = [40, 36, 43, 38];
+    const LEAD = [0, 7, 12, 19];
+    const SONG_END = (COUNT_IN + BARS * 4 + 2) * BEAT;
+
+    const board = document.getElementById('board');
+    const hud = document.getElementById('hud');
+    const band = document.getElementById('band');
+    const pads = [...document.querySelectorAll('.pads button')];
+
+    let state = 'title', result = null, overAt = 0;
+    let notes = [], events = [], head = 0, sched = 0;
+    let ac, master, leadIn, run, noiseBuf, t0 = 0;
+    let score = 0, combo = 0, maxCombo = 0, hits = 0, health = 100;
+    let judge = '', judgeUntil = -1, lastHit = -1, missUntil = -1;
+    const pressed = [false, false, false, false], flash = [0, 0, 0, 0];
+
+    let best = 0;
+    try { best = +localStorage.getItem('codered-best') || 0; } catch (e) {}
+
+    // ---------- song ----------
+
+    function chart() {
+      let seed = 1337;
+      const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+      const out = [];
+      for (let bar = 0; bar < BARS; bar++) {
+        const d = bar < 4 ? 0.4 : bar < 12 ? 0.55 : bar < 20 ? 0.7 : 0.82;
+        let prev = -1;
+        for (let s = 0; s < 8; s++) {
+          if (rnd() > (s % 2 ? d - 0.3 : d + 0.15)) continue;
+          let lane = Math.floor(rnd() * 4);
+          if (lane === prev) lane = (lane + 1 + Math.floor(rnd() * 3)) % 4;
+          prev = lane;
+          const t = (COUNT_IN + bar * 4 + s / 2) * BEAT;
+          out.push({ t, lane });
+          if (bar >= 12 && s % 4 === 0 && rnd() < 0.35) out.push({ t, lane: (lane + 2) % 4 });
+        }
+      }
+      return out;
+    }
+
+    function backing() {
+      const ev = [], at = (beat, fn) => ev.push({ t: beat * BEAT, fn });
+      for (let b = 0; b < COUNT_IN; b++) at(b, t => hat(t, 0.4));
+      for (let bar = 0; bar < BARS; bar++) {
+        const b0 = COUNT_IN + bar * 4, root = ROOTS[bar % 4];
+        if (bar % 8 === 0) at(b0, crash);
+        for (let s = 0; s < 8; s++) {
+          const b = b0 + s / 2;
+          at(b, t => hat(t, s % 2 ? 0.08 : 0.14));
+          at(b, t => bass(t, root));
+          if (s === 0 || s === 4 || (bar >= 12 && s === 5)) at(b, kick);
+          if (s === 2 || s === 6) at(b, snare);
+        }
+      }
+      at(COUNT_IN + BARS * 4, t => { kick(t); crash(t); bass(t, ROOTS[0], 1.2); });
+      return ev.sort((a, b) => a.t - b.t);
+    }
+
+    // ---------- sound ----------
+
+    function initAudio() {
+      if (ac) return;
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      master = ac.createGain();
+      master.gain.value = 0.6;
+      master.connect(ac.destination);
+
+      noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+
+      leadIn = ac.createWaveShaper();
+      const curve = new Float32Array(256);
+      for (let i = 0; i < 256; i++) curve[i] = Math.tanh((i / 128 - 1) * 6);
+      leadIn.curve = curve;
+      const leadOut = ac.createGain();
+      leadOut.gain.value = 0.35;
+      leadIn.connect(leadOut).connect(master);
+    }
+
+    const hz = m => 440 * 2 ** ((m - 69) / 12);
+
+    function env(node, t, vol, dur, dest = run) {
+      const g = ac.createGain();
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      node.connect(g).connect(dest);
+    }
+
+    function osc(type, f, t, dur) {
+      const o = ac.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(f, t);
+      o.start(t);
+      o.stop(t + dur + 0.05);
+      return o;
+    }
+
+    function noise(t, dur) {
+      const s = ac.createBufferSource();
+      s.buffer = noiseBuf;
+      s.start(t);
+      s.stop(t + dur + 0.05);
+      return s;
+    }
+
+    function filt(type, f) {
+      const b = ac.createBiquadFilter();
+      b.type = type;
+      b.frequency.value = f;
+      return b;
+    }
+
+    function kick(t) {
+      const o = osc('sine', 150, t, 0.25);
+      o.frequency.exponentialRampToValueAtTime(40, t + 0.12);
+      env(o, t, 1, 0.25);
+    }
+    function snare(t) {
+      env(noise(t, 0.18).connect(filt('bandpass', 1800)), t, 0.7, 0.18);
+      env(osc('triangle', 190, t, 0.1), t, 0.3, 0.1);
+    }
+    function hat(t, v) { env(noise(t, 0.05).connect(filt('highpass', 7000)), t, v, 0.05); }
+    function crash(t) { env(noise(t, 1.2).connect(filt('highpass', 4000)), t, 0.35, 1.2); }
+    function bass(t, m, dur = BEAT / 2) { env(osc('sawtooth', hz(m), t, dur).connect(filt('lowpass', 500)), t, 0.35, dur); }
+
+    function pluck(lane) {
+      const t = ac.currentTime;
+      const bar = Math.max(0, Math.floor((now() / BEAT - COUNT_IN) / 4));
+      const m = ROOTS[bar % 4] + 12 + LEAD[lane];
+      [m, m + 7].forEach(n => {
+        const f = filt('lowpass', 3000);
+        f.frequency.setValueAtTime(3000, t);
+        f.frequency.exponentialRampToValueAtTime(700, t + 0.4);
+        env(osc('sawtooth', hz(n), t, 0.45).connect(f), t, 0.3, 0.45, leadIn);
+      });
+    }
+
+    function buzz() {
+      const t = ac.currentTime;
+      env(osc('square', 65, t, 0.15).connect(filt('lowpass', 600)), t, 0.25, 0.15, master);
+    }
+
+    function flatline() {
+      const t = ac.currentTime, g = ac.createGain();
+      g.gain.setValueAtTime(0.12, t);
+      g.gain.linearRampToValueAtTime(0, t + 1.6);
+      osc('sine', 880, t, 1.6).connect(g).connect(master);
+    }
+
+    // ---------- game ----------
+
+    const now = () => ac.currentTime - t0;
+    const mult = () => Math.min(4, 1 + Math.floor(combo / 10));
+
+    function start() {
+      initAudio();
+      ac.resume();
+      notes = chart().map(n => ({ ...n, done: false }));
+      events = backing();
+      head = sched = 0;
+      score = combo = maxCombo = hits = 0;
+      health = 100;
+      judge = '';
+      judgeUntil = lastHit = missUntil = -1;
+      run = ac.createGain();
+      run.connect(master);
+      t0 = ac.currentTime + 0.15;
+      state = 'play';
+    }
+
+    function tryStart() {
+      if (state === 'over' && performance.now() - overAt < 700) return;
+      start();
+    }
+
+    function stop(won) {
+      state = 'over';
+      overAt = performance.now();
+      const bus = run, t = ac.currentTime;
+      bus.gain.setValueAtTime(1, t);
+      bus.gain.linearRampToValueAtTime(0, t + (won ? 1.5 : 0.3));
+      setTimeout(() => bus.disconnect(), 2000);
+      if (!won) flatline();
+
+      const acc = Math.round(hits / notes.length * 100);
+      const grade = !won ? 'f' : acc >= 95 ? 's' : acc >= 85 ? 'a' : acc >= 70 ? 'b' : acc >= 50 ? 'c' : 'd';
+      const newBest = score > best;
+      if (newBest) {
+        best = score;
+        try { localStorage.setItem('codered-best', best); } catch (e) {}
+      }
+      result = { won, acc, grade, newBest };
+    }
+
+    function show(text, t) {
+      judge = text;
+      judgeUntil = t + 0.5;
+    }
+
+    function press(lane) {
+      pressed[lane] = true;
+      if (state !== 'play') return;
+      const t = now();
+      for (let i = head; i < notes.length && notes[i].t <= t + GOOD; i++) {
+        const n = notes[i];
+        if (n.done || n.lane !== lane || Math.abs(n.t - t) > GOOD) continue;
+        n.done = true;
+        const perfect = Math.abs(n.t - t) <= PERFECT;
+        score += (perfect ? 100 : 50) * mult();
+        combo++;
+        hits++;
+        maxCombo = Math.max(maxCombo, combo);
+        health = Math.min(100, health + 2);
+        show(perfect ? 'perfect!' : 'good', t);
+        flash[lane] = t + 0.12;
+        lastHit = t;
+        pluck(lane);
+        return;
+      }
+    }
+
+    function release(lane) {
+      pressed[lane] = false;
+    }
+
+    function update(t) {
+      for (let i = head; i < notes.length && notes[i].t < t - GOOD; i++) {
+        const n = notes[i];
+        if (n.done) continue;
+        n.done = true;
+        combo = 0;
+        health -= 8;
+        missUntil = t + 0.4;
+        show('miss', t);
+        buzz();
+      }
+      while (head < notes.length && notes[head].done) head++;
+      while (sched < events.length && events[sched].t < t + 0.25) {
+        const e = events[sched++];
+        if (e.t > t - 0.05) e.fn(Math.max(t0 + e.t, ac.currentTime));
+      }
+      if (health <= 0) stop(false);
+      else if (t > SONG_END) stop(true);
+    }
+
+    // ---------- drawing ----------
+
+    const EDGE = '+' + ('-'.repeat(LANE) + '+').repeat(KEYS.length);
+    const span = (txt, cls) => cls ? `<span class="${cls}">${txt}</span>` : txt;
+
+    function drawHighway(t) {
+      const grid = Array(ROWS).fill(false);
+      const rows = Array.from({ length: ROWS + 1 }, () => [0, 0, 0, 0]);
+
+      for (let b = Math.ceil(t / BEAT); ; b++) {
+        const r = Math.round(ROWS - (b * BEAT - t) * SPEED);
+        if (r < 0) break;
+        if (r < ROWS) grid[r] = true;
+      }
+      for (let i = head; i < notes.length; i++) {
+        const n = notes[i], r = Math.round(ROWS - (n.t - t) * SPEED);
+        if (r < 0) break;
+        if (!n.done) rows[Math.min(r, ROWS)][n.lane] = 1;
+      }
+
+      const out = [EDGE];
+      for (let r = 0; r < ROWS; r++) {
+        out.push('|' + rows[r].map(v => v ? span('[===]', 'n') : grid[r] ? span(' - - ', 'g') : '     ').join('|') + '|');
+      }
+      out.push('|' + KEYS.map((k, l) => {
+        const K = k.toUpperCase();
+        if (flash[l] > t) return span(` *${K}* `, 'hit');
+        if (rows[ROWS][l]) return span(`[=${K}=]`, 'n');
+        return span(` [${K}] `, pressed[l] ? 'on' : 'k');
+      }).join('|') + '|');
+      out.push(EDGE);
+      return out.join('\n');
+    }
+
+    function drawScreen(lines) {
+      const inner = WIDTH - 2;
+      const pad = s => {
+        const l = Math.floor((inner - s.length) / 2);
+        return '|' + ' '.repeat(l) + s + ' '.repeat(inner - s.length - l) + '|';
+      };
+      const top = Math.floor((ROWS + 1 - lines.length) / 2);
+      const body = Array.from({ length: ROWS + 1 }, (_, i) => pad(lines[i - top] || ''));
+      return [EDGE, ...body, EDGE].join('\n');
+    }
+
+    function titleLines() {
+      return [
+        'c o d e   r e d', '',
+        'a paramedics', 'rhythm game', '',
+        'hit the notes as they', 'reach the bottom', '',
+        'keys:  d  f  j  k', '',
+        '[space] or tap', 'to start', '',
+        best ? `best ${best}` : '',
+      ];
+    }
+
+    function overLines() {
+      const r = result;
+      return [
+        r.won ? "show's over" : 'flatlined',
+        r.won ? 'the crowd goes wild' : 'the crowd went home', '',
+        `score  ${score}`,
+        `hits   ${r.acc}%`,
+        `combo  ${maxCombo}`,
+        `grade  ${r.grade}`, '',
+        r.newBest ? 'new best!' : `best   ${best}`, '',
+        '[space] or tap', 'to play again',
+      ];
+    }
+
+    function drawHud(t) {
+      const P = '__/\\_______';
+      const shift = Math.floor((t / BEAT) * P.length) % P.length;
+      const ecg = state === 'play' && health > 0 ? (P + P).substr(shift, P.length) : '_'.repeat(P.length);
+      const meter = '|'.repeat(Math.max(0, Math.ceil(health / 10))).padEnd(10, '.');
+      return [
+        `score ${String(score).padStart(6, '0')}   x${mult()}`.padEnd(29),
+        (`combo ${combo}`.padEnd(15) + (judgeUntil > t ? judge : '')).padEnd(29),
+        `pulse ${ecg}  ${meter}`.padEnd(29),
+      ].join('\n');
+    }
+
+    function drawBand(t) {
+      const playing = state === 'play';
+      const b = playing ? Math.floor(t / BEAT) : Math.floor(performance.now() / 1000 / (BEAT * 2));
+      const bang = playing && b % 2 ? ' ' : '';
+      const strum = playing && t - lastHit < 0.12;
+      const face = state === 'title' ? '-_-'
+        : state === 'over' ? (result.won ? '^o^' : 'x_x')
+        : missUntil > t ? '>_<'
+        : combo >= 20 ? '^O^' : 'o_o';
+      const legs = b % 2
+        ? ['        / \\', '       /   \\']
+        : ['        | |', '       _| |_'];
+
+      const hype = !playing ? 0 : combo >= 30 ? 3 : combo >= 10 ? 2 : combo >= 1 ? 1 : 0;
+      const fan = i => {
+        const up = (b + i) % 2;
+        if (hype === 3) return '\\o/';
+        if (hype === 2) return up ? ' o/' : '\\o ';
+        if (hype === 1) return i % 2 && up ? ' o/' : ' o ';
+        return ' . ';
+      };
+
+      return [
+        bang + '      .:::::.',
+        bang + '      ( ' + face + ' )',
+        '        _|_',
+        strum ? '       / | /  *' : '       / | \\',
+        ' o=E=====|[' + (strum ? '*' : '#') + ']=)',
+        '         |',
+        ...legs,
+        '___________________',
+        '',
+        [0, 1, 2, 3, 4, 5].map(fan).join(''),
+      ].join('\n');
+    }
+
+    function frame() {
+      const t = state === 'play' ? now() : 0;
+      if (state === 'play') update(t);
+      board.innerHTML = state === 'play' ? drawHighway(t)
+        : drawScreen(state === 'over' ? overLines() : titleLines());
+      hud.textContent = drawHud(t);
+      band.textContent = drawBand(t);
+      pads.forEach((p, l) => p.classList.toggle('on', pressed[l]));
+      requestAnimationFrame(frame);
+    }
+
+    // ---------- input ----------
+
+    addEventListener('keydown', e => {
+      if (e.code === 'Space' || e.key === 'Enter') {
+        e.preventDefault();
+        if (state !== 'play') tryStart();
+        return;
+      }
+      const l = KEYS.indexOf(e.key.toLowerCase());
+      if (l < 0 || e.repeat) return;
+      press(l);
+    });
+
+    addEventListener('keyup', e => {
+      const l = KEYS.indexOf(e.key.toLowerCase());
+      if (l >= 0) release(l);
+    });
+
+    pads.forEach((p, l) => {
+      p.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        if (state !== 'play') return tryStart();
+        press(l);
+      });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => p.addEventListener(ev, () => release(l)));
+    });
+
+    board.addEventListener('pointerdown', () => { if (state !== 'play') tryStart(); });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && state === 'play') stop(false);
+    });
+
+    frame();
+  </script>
+</body>
+</html>

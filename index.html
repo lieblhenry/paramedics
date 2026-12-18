@@ -216,6 +216,17 @@
       opacity: 0.4;
       text-transform: lowercase;
     }
+
+    .secret {
+      color: inherit;
+      text-decoration: none;
+      cursor: default;
+    }
+
+    .secret:hover {
+      background: var(--yellow);
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -235,7 +246,7 @@
     <section class="tab-panel" id="tab-gallery"></section>
     <section class="tab-panel" id="tab-contact"></section>
 
-    <footer>&copy; 2026 paramedics</footer>
+    <footer><a class="secret" href="game.html" title="code red">&copy;</a> 2026 paramedics</footer>
 
   </div>
 
