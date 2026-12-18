@@ -35,15 +35,15 @@
     }
 
     h1 {
-      display: inline-block;
-      font-size: clamp(2rem, 10vw, 5.5rem);
-      font-weight: 700;
-      letter-spacing: 0.05em;
-      line-height: 1;
-      padding: 0.2em 0.3em;
-      border: 6px solid var(--yellow);
-      box-shadow: 8px 8px 0 var(--yellow);
-      margin-bottom: 3rem;
+      line-height: 0;
+      margin-bottom: 2rem;
+    }
+
+    h1 img {
+      display: block;
+      width: 100%;
+      height: auto;
+      image-rendering: pixelated;
     }
 
     h2 {
@@ -221,7 +221,7 @@
 <body>
   <div class="container">
 
-    <h1>PARAMEDICS</h1>
+    <h1><img src="banner/paramedics-kraken-web.png" alt="PARAMEDICS" width="143" height="87" /></h1>
 
     <nav class="tabs">
       <button class="tab-btn active" data-tab="shows">upcoming shows</button>
