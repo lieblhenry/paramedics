@@ -8,6 +8,13 @@
   <style>
     @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap');
 
+    :root {
+      --bg: #fff;
+      --ink: #111;
+      --yellow: #ffcc00;
+      --line: rgba(0,0,0,0.15);
+    }
+
     *, *::before, *::after {
       box-sizing: border-box;
       margin: 0;
@@ -16,8 +23,8 @@
 
     body {
       font-family: 'IBM Plex Mono', monospace;
-      background: #711ddf;
-      color: #fff;
+      background: var(--bg);
+      color: var(--ink);
       min-height: 100vh;
       padding: 4rem 2rem;
     }
@@ -28,10 +35,14 @@
     }
 
     h1 {
-      font-size: clamp(3rem, 12vw, 6rem);
+      display: inline-block;
+      font-size: clamp(2rem, 10vw, 5.5rem);
       font-weight: 700;
       letter-spacing: 0.05em;
       line-height: 1;
+      padding: 0.2em 0.3em;
+      border: 6px solid var(--yellow);
+      box-shadow: 8px 8px 0 var(--yellow);
       margin-bottom: 3rem;
     }
 
@@ -49,7 +60,7 @@
       display: flex;
       flex-wrap: wrap;
       gap: 0.5rem 1.5rem;
-      border-bottom: 1px solid rgba(255,255,255,0.25);
+      border-bottom: 1px solid var(--line);
       margin-bottom: 2rem;
       padding-bottom: 1rem;
     }
@@ -61,7 +72,7 @@
       text-transform: lowercase;
       background: none;
       border: none;
-      color: #fff;
+      color: var(--ink);
       opacity: 0.5;
       cursor: pointer;
       padding: 0.25rem 0;
@@ -73,7 +84,7 @@
 
     .tab-btn.active {
       opacity: 1;
-      border-bottom: 2px solid #fff;
+      border-bottom: 3px solid var(--yellow);
     }
 
     .tab-panel {
@@ -108,7 +119,12 @@
 
     .gallery figure {
       overflow: hidden;
-      border: 1px solid rgba(255,255,255,0.25);
+      border: 3px solid var(--ink);
+      transition: border-color 0.4s ease;
+    }
+
+    .gallery figure:hover {
+      border-color: var(--yellow);
     }
 
     .gallery .g-wide {
@@ -148,12 +164,12 @@
       font-size: 0.9rem;
       line-height: 1.4;
       padding: 0.75rem 0;
-      border-top: 1px solid rgba(255,255,255,0.25);
+      border-top: 1px solid var(--line);
       text-transform: lowercase;
     }
 
     .shows li:last-child {
-      border-bottom: 1px solid rgba(255,255,255,0.25);
+      border-bottom: 1px solid var(--line);
     }
 
     .show-name {
@@ -172,18 +188,26 @@
     .contact li {
       font-size: 0.9rem;
       padding: 0.6rem 0;
-      border-top: 1px solid rgba(255,255,255,0.25);
+      border-top: 1px solid var(--line);
       text-transform: lowercase;
     }
 
     .contact li:last-child {
-      border-bottom: 1px solid rgba(255,255,255,0.25);
+      border-bottom: 1px solid var(--line);
     }
 
     .show-name a,
     .contact a {
-      color: #fff;
+      color: var(--ink);
       text-decoration: underline;
+      text-decoration-color: var(--yellow);
+      text-decoration-thickness: 3px;
+      text-underline-offset: 3px;
+    }
+
+    .show-name a:hover,
+    .contact a:hover {
+      background: var(--yellow);
     }
 
     footer {
